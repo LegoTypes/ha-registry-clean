@@ -117,6 +117,10 @@ needed for it:
    from `homeassistant.helpers`. `hass_is_global` gives it the `hass` object.
 4. Restart Home Assistant again so the configuration takes effect.
 
+The script runs unchanged on pyscript 2.1.1 and 3.0.0. On 3.0.0 a misspelled
+field name fails the call with a message naming it; on 2.1.1 the script does not
+run either, but only the log says why.
+
 ### Install the script
 
 Copy the one file into `/config/pyscript/`, whichever way suits your setup:
@@ -222,7 +226,9 @@ changed" event — the frontend refetches when it sees `service_registered`, whi
 only `hass.services.async_register` fires — so after publishing a changed
 description the cleanup service is re-registered with its own existing handler,
 making that event true rather than fabricated. This happens only when the
-options actually change, since it costs every connected frontend a refetch.
+options actually change, since it costs every connected frontend a refetch. The
+frontend waits about five seconds before refetching, so an open page shows a new
+dropdown or checkbox list that much later than the server has it.
 
 ### Cleanup
 
@@ -238,6 +244,11 @@ Call it from **Developer Tools → Actions**.
 | `purge_storage` | `false` | also remove the integration's `.storage` files and its `core.restore_state` rows |
 | `purge_statistics` | `false` | also clear long-term statistics for the purged entity_ids |
 | `backup` | `true` | save everything it touches under `/config/registry_backups/` first |
+
+On pyscript 3.0.0 the form shows `purge_storage` and `purge_statistics` with both
+a checkbox and a switch. Ticking the checkbox only sends the field, with its
+default of `false`; turn the switch on as well to purge. The form also remembers
+the values last used in that browser, so check `dry_run` before each run.
 
 **The flow is dry run, then apply.** A dry run reports what it found *and*
 republishes `entities` and `devices` as checkbox lists holding exactly that,
@@ -365,7 +376,26 @@ backup taken beforehand is the only way back.
 - The cleanup's persistent notification id is per-domain, so cleaning two
   integrations leaves two notifications rather than one overwriting the other.
 
-### Verified against HA 2026.11.0
+### Verified against HA 2026.12.0
+
+With pyscript 3.0.0, on a test instance with nothing orphaned to begin with,
+using a throwaway config entry (`moon`) that was added and then deleted:
+
+| step | result |
+| --- | --- |
+| delete the config entry | the dropdown offered `moon - 1 entity tombstone, 1 device tombstone` with no scan |
+| dry run | 1 entity and 1 device tombstone; 1 / 1 checkboxes published |
+| apply with both selected, `purge_storage` and `purge_statistics` on | both tombstones gone from the registries on disk, and present in the backup; all 276 / 38 live entities / devices still there |
+| apply again | nothing left to remove; the dropdown was a plain text box again |
+| log | no warnings from pyscript or the script |
+
+`moon` has no `.storage` files, restore state or statistics, so those purges had
+nothing to remove in that run. They were checked separately, with synthetic
+entries in Home Assistant's test harness on the same versions, as were stale live
+entities and devices, child devices removed with their parent, and reloading the
+script.
+
+### Earlier: verified against HA 2026.11.0
 
 With pyscript 2.1.1, on a test instance holding a real integration's backlog,
 running with `purge_storage` and `purge_statistics`:
